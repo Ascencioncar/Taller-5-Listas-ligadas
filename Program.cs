@@ -4,32 +4,26 @@ using System.Linq;
 
 namespace ListaDobleGenericaApp
 {
-    // ==========================
-    // Nodo genérico
-    // ==========================
     public class Node<T>
     {
         public T Value;
         public Node<T>? Next;
         public Node<T>? Prev;
-
         public Node(T value) => Value = value;
     }
 
-    // ==========================
-    // Lista doblemente ligada genérica (con orden)
-    // ==========================
     public class DoublyLinkedList<T> where T : IComparable<T>
     {
         private Node<T>? _head;
         private Node<T>? _tail;
         private int _count;
-        private bool _ascending = true; // Orden actual de la lista (por defecto ascendente)
 
+        // Vista actual: false = ascendente (por defecto), true = descendente
+        private bool _descendingView = false;
+        public bool IsDescendingView => _descendingView;
         public int Count => _count;
-        public bool IsAscending => _ascending;
 
-        // Inserta respetando el orden ACTUAL (_ascending)
+        // Inserta SIEMPRE en orden ASCENDENTE (invariante interno)
         public void Add(T value)
         {
             var newNode = new Node<T>(value);
@@ -41,8 +35,8 @@ namespace ListaDobleGenericaApp
                 return;
             }
 
-            // Insertar al inicio
-            if (Compare(value, _head.Value) <= 0)
+            // Insertar al inicio (ascendente)
+            if (value.CompareTo(_head.Value) <= 0)
             {
                 newNode.Next = _head;
                 _head.Prev = newNode;
@@ -51,8 +45,8 @@ namespace ListaDobleGenericaApp
                 return;
             }
 
-            // Insertar al final
-            if (Compare(value, _tail!.Value) >= 0)
+            // Insertar al final (ascendente)
+            if (value.CompareTo(_tail!.Value) >= 0)
             {
                 _tail.Next = newNode;
                 newNode.Prev = _tail;
@@ -61,13 +55,12 @@ namespace ListaDobleGenericaApp
                 return;
             }
 
-            // Insertar en el medio
+            // Insertar en el medio (buscando la primera posición >= value)
             var current = _head;
             while (current is not null)
             {
-                if (Compare(value, current.Value) <= 0)
+                if (value.CompareTo(current.Value) <= 0)
                 {
-                    // Insertar antes de current
                     var prev = current.Prev!;
                     prev.Next = newNode;
                     newNode.Prev = prev;
@@ -80,80 +73,72 @@ namespace ListaDobleGenericaApp
             }
         }
 
-        // Devuelve true si existe al menos una ocurrencia
+        // Cambia la VISTA (no el almacenamiento)
+        public void SetDescendingView() => _descendingView = true;
+        public void SetAscendingView() => _descendingView = false;
+
+        // Mostrar hacia adelante según vista
+        public IEnumerable<T> Forward()
+        {
+            if (!_descendingView)
+            {
+                var cur = _head;
+                while (cur is not null) { yield return cur.Value; cur = cur.Next; }
+            }
+            else
+            {
+                var cur = _tail;
+                while (cur is not null) { yield return cur.Value; cur = cur.Prev; }
+            }
+        }
+
+        // Mostrar hacia atrás según vista
+        public IEnumerable<T> Backward()
+        {
+            if (!_descendingView)
+            {
+                var cur = _tail;
+                while (cur is not null) { yield return cur.Value; cur = cur.Prev; }
+            }
+            else
+            {
+                var cur = _head;
+                while (cur is not null) { yield return cur.Value; cur = cur.Next; }
+            }
+        }
+
+        // Existe al menos una ocurrencia
         public bool Exists(T value) => FindFirst(value) is not null;
 
-        // Elimina la PRIMERA ocurrencia. Retorna true si eliminó.
+        // Eliminar PRIMERA ocurrencia según vista actual
         public bool RemoveFirst(T value)
         {
             var node = FindFirst(value);
             if (node is null) return false;
-
             RemoveNode(node);
             return true;
         }
 
-        // Elimina TODAS las ocurrencias. Retorna cuántas eliminó.
+        // Eliminar TODAS las ocurrencias
         public int RemoveAll(T value)
         {
             int removed = 0;
-            var current = _head;
-            while (current is not null)
+            var cur = _head;
+            while (cur is not null)
             {
-                if (Equals(current.Value, value))
+                if (Equals(cur.Value, value))
                 {
-                    var toRemove = current;
-                    current = current.Next;
+                    var toRemove = cur;
+                    cur = cur.Next;
                     RemoveNode(toRemove);
                     removed++;
                 }
-                else
-                {
-                    current = current.Next;
-                }
+                else cur = cur.Next;
             }
             return removed;
         }
 
-        // Ordenar DESCENDENTEMENTE (cambia el orden de la lista)
-        public void SortDescending()
-        {
-            if (!_ascending) return; // ya está en descendente
-            ReverseLinks();
-            _ascending = false;
-        }
-
-        // (Extra) Ordenar ASCENDENTEMENTE para volver al estado original
-        public void SortAscending()
-        {
-            if (_ascending) return;
-            ReverseLinks();
-            _ascending = true;
-        }
-
-        // Recorrido hacia adelante
-        public IEnumerable<T> Forward()
-        {
-            var current = _head;
-            while (current is not null)
-            {
-                yield return current.Value;
-                current = current.Next;
-            }
-        }
-
-        // Recorrido hacia atrás
-        public IEnumerable<T> Backward()
-        {
-            var current = _tail;
-            while (current is not null)
-            {
-                yield return current.Value;
-                current = current.Prev;
-            }
-        }
-
-        // Modas (todas las que empatan con la mayor frecuencia)
+        // Modas
         public (List<T> Modes, int MaxFreq) GetModes()
         {
             var freq = GetFrequencies();
@@ -163,109 +148,78 @@ namespace ListaDobleGenericaApp
             return (modes, max);
         }
 
-        // Frecuencias por valor
+        // Frecuencias
         public Dictionary<T, int> GetFrequencies()
         {
             var dict = new Dictionary<T, int>();
-            var current = _head;
-            while (current is not null)
+            var cur = _head;
+            while (cur is not null)
             {
-                if (!dict.TryGetValue(current.Value, out int c)) dict[current.Value] = 1;
-                else dict[current.Value] = c + 1;
-                current = current.Next;
+                if (!dict.TryGetValue(cur.Value, out int c)) dict[cur.Value] = 1;
+                else dict[cur.Value] = c + 1;
+                cur = cur.Next;
             }
             return dict;
         }
 
-        // Histograma simple con asteriscos (orden natural ascendente para lectura)
+        // Histograma (siempre en ascendente para lectura)
         public IEnumerable<string> BuildHistogramLines()
         {
             var freq = GetFrequencies();
-            // Para mostrar el gráfico SIEMPRE en ascendente (legible), ordenamos por valor ascendente
-            var sortedKeys = freq.Keys.ToList();
-            sortedKeys.Sort(); // usa IComparable<T>
-
-            foreach (var key in sortedKeys)
-            {
-                yield return $"{key} {new string('*', freq[key])}";
-            }
+            var keys = freq.Keys.ToList();
+            keys.Sort(); // ascendente
+            foreach (var k in keys)
+                yield return $"{k} {new string('*', freq[k])}";
         }
 
-        // --------------------------
-        // Helpers internos
-        // --------------------------
+        // ================= Helpers =================
         private Node<T>? FindFirst(T value)
         {
-            var current = _head;
-            while (current is not null)
+            if (!_descendingView)
             {
-                if (Equals(current.Value, value)) return current;
-                current = current.Next;
+                // Vista ascendente: buscar de head → tail
+                var cur = _head;
+                while (cur is not null)
+                {
+                    if (Equals(cur.Value, value)) return cur;
+                    cur = cur.Next;
+                }
+                return null;
             }
-            return null;
+            else
+            {
+                // Vista descendente: buscar de tail → head (primera “visible”)
+                var cur = _tail;
+                while (cur is not null)
+                {
+                    if (Equals(cur.Value, value)) return cur;
+                    cur = cur.Prev;
+                }
+                return null;
+            }
         }
 
         private void RemoveNode(Node<T> node)
         {
-            if (node.Prev is null) // es head
+            if (node.Prev is null) // head
             {
                 _head = node.Next;
                 if (_head is not null) _head.Prev = null;
             }
-            else
-            {
-                node.Prev.Next = node.Next;
-            }
+            else node.Prev.Next = node.Next;
 
-            if (node.Next is null) // es tail
+            if (node.Next is null) // tail
             {
                 _tail = node.Prev;
                 if (_tail is not null) _tail.Next = null;
             }
-            else
-            {
-                node.Next.Prev = node.Prev;
-            }
+            else node.Next.Prev = node.Prev;
 
             _count--;
-            if (_count == 0)
-            {
-                _head = _tail = null;
-            }
-        }
-
-        // Cambia todos los punteros Next/Prev (O(n)). Útil para alternar entre asc/desc rápidamente.
-        private void ReverseLinks()
-        {
-            var current = _head;
-            Node<T>? temp = null;
-            _tail = _head;
-
-            while (current is not null)
-            {
-                temp = current.Prev;
-                current.Prev = current.Next;
-                current.Next = temp;
-                current = current.Prev; // avanzar (era next antes de swap)
-            }
-
-            if (temp is not null)
-            {
-                _head = temp.Prev; // al final, temp está en el antiguo head
-            }
-        }
-
-        // Comparación respetando dirección actual del orden
-        private int Compare(T a, T b)
-        {
-            int cmp = a.CompareTo(b);
-            return _ascending ? cmp : -cmp;
+            if (_count == 0) _head = _tail = null;
         }
     }
 
-    // ==========================
-    // Consola / Menú
-    // ==========================
     public static class Program
     {
         public static void Main()
@@ -277,16 +231,10 @@ namespace ListaDobleGenericaApp
             Console.WriteLine("1) Enteros");
             Console.WriteLine("2) Texto (string)");
             Console.Write("Opción: ");
-
             var tipo = Console.ReadLine();
-            if (tipo == "1")
-            {
-                RunMenu<int>(TryParseInt, "int");
-            }
-            else
-            {
-                RunMenu<string>(TryParseString, "string");
-            }
+
+            if (tipo == "1") RunMenu<int>(TryParseInt, "int");
+            else RunMenu<string>(TryParseString, "string");
         }
 
         private static void RunMenu<T>(Func<string?, (bool ok, T value)> parser, string tipo)
@@ -294,119 +242,102 @@ namespace ListaDobleGenericaApp
         {
             var list = new DoublyLinkedList<T>();
             Console.WriteLine($"\nTrabajando con lista de: {tipo}");
-            Console.WriteLine("Los elementos se insertan manteniendo el ORDEN ACTUAL de la lista.");
-            Console.WriteLine("Por defecto, la lista inicia en ORDEN ASCENDENTE.\n");
+            Console.WriteLine("Regla: los elementos se INSERTAN SIEMPRE en ORDEN ASCENDENTE.\n");
 
             while (true)
             {
-                PrintMenu(list.IsAscending);
+                PrintMenu(list.IsDescendingView);
                 Console.Write("Elige una opción: ");
                 var op = Console.ReadLine();
 
                 switch (op)
                 {
-                    case "1": // Adicionar (insertar ordenado según estado actual)
-                        {
-                            var val = ReadValue<T>(parser, "Ingrese el valor a adicionar");
-                            list.Add(val);
-                            Console.WriteLine("  Insertado en la posición ordenada correspondiente.");
-                            break;
-                        }
+                    case "1": // Adicionar
+                    {
+                        var val = ReadValue<T>(parser, "Ingrese el valor a adicionar");
+                        list.Add(val);
+                        Console.WriteLine("✔ Insertado (ascendente).");
+                        break;
+                    }
 
                     case "2": // Mostrar hacia adelante
-                        {
-                            var items = string.Join(", ", list.Forward());
-                            Console.WriteLine($"Lista →: [{items}]");
-                            break;
-                        }
+                    {
+                        var items = string.Join(", ", list.Forward());
+                        Console.WriteLine($"Lista →: [{items}]");
+                        break;
+                    }
 
                     case "3": // Mostrar hacia atrás
-                        {
-                            var items = string.Join(", ", list.Backward());
-                            Console.WriteLine($"Lista ←: [{items}]");
-                            break;
-                        }
+                    {
+                        var items = string.Join(", ", list.Backward());
+                        Console.WriteLine($"Lista ←: [{items}]");
+                        break;
+                    }
 
-                    case "4": // Ordenar descendentemente
-                        {
-                            list.SortDescending();
-                            Console.WriteLine("  La lista ahora está en ORDEN DESCENDENTE.");
-                            break;
-                        }
+                    case "4": // Ordenar descendentemente (cambia vista)
+                    {
+                        list.SetDescendingView();
+                        Console.WriteLine("✔ Vista DESCENDENTE activada (la lista interna sigue ascendente).");
+                        break;
+                    }
 
-                    case "5": // Mostrar moda(s)
-                        {
-                            var (modes, max) = list.GetModes();
-                            if (list.Count == 0)
-                            {
-                                Console.WriteLine("Lista vacía.");
-                            }
-                            else if (max <= 1)
-                            {
-                                Console.WriteLine("No hay moda (todas las ocurrencias son 1).");
-                            }
-                            else
-                            {
-                                Console.WriteLine($"Moda(s) con frecuencia {max}: {string.Join(", ", modes)}");
-                            }
-                            break;
-                        }
+                    case "5": // Modas
+                    {
+                        var (modes, max) = list.GetModes();
+                        if (list.Count == 0) Console.WriteLine("Lista vacía.");
+                        else if (max <= 1) Console.WriteLine("No hay moda (todas con frecuencia 1).");
+                        else Console.WriteLine($"Moda(s) con frecuencia {max}: {string.Join(", ", modes)}");
+                        break;
+                    }
 
-                    case "6": // Mostrar gráfico
+                    case "6": // Gráfico
+                    {
+                        if (list.Count == 0) Console.WriteLine("Lista vacía.");
+                        else
                         {
-                            if (list.Count == 0)
-                            {
-                                Console.WriteLine("Lista vacía.");
-                            }
-                            else
-                            {
-                                Console.WriteLine("Gráfico de ocurrencias (ascendente):");
-                                foreach (var line in list.BuildHistogramLines())
-                                    Console.WriteLine(line);
-                            }
-                            break;
+                            Console.WriteLine("Gráfico de ocurrencias (ascendente):");
+                            foreach (var line in list.BuildHistogramLines()) Console.WriteLine(line);
                         }
+                        break;
+                    }
 
                     case "7": // Existe
-                        {
-                            var val = ReadValue<T>(parser, "Valor a buscar");
-                            Console.WriteLine(list.Exists(val)
-                                ? "Sí, el elemento EXISTE en la lista."
-                                : "No existe ese elemento en la lista.");
-                            break;
-                        }
+                    {
+                        var val = ReadValue<T>(parser, "Valor a buscar");
+                        Console.WriteLine(list.Exists(val)
+                            ? "Sí, el elemento EXISTE en la lista."
+                            : "No existe ese elemento en la lista.");
+                        break;
+                    }
 
-                    case "8": // Eliminar una ocurrencia
-                        {
-                            var val = ReadValue<T>(parser, "Valor a eliminar (primera ocurrencia)");
-                            Console.WriteLine(list.RemoveFirst(val)
-                                ? "  Se eliminó la primera ocurrencia."
-                                : "No se encontró el valor.");
-                            break;
-                        }
+                    case "8": // Eliminar una ocurrencia (según primera visible en la vista actual)
+                    {
+                        var val = ReadValue<T>(parser, "Valor a eliminar (primera ocurrencia)");
+                        Console.WriteLine(list.RemoveFirst(val)
+                            ? "✔ Se eliminó la primera ocurrencia (según vista actual)."
+                            : "No se encontró el valor.");
+                        break;
+                    }
 
                     case "9": // Eliminar todas las ocurrencias
-                        {
-                            var val = ReadValue<T>(parser, "Valor a eliminar (todas las ocurrencias)");
-                            int n = list.RemoveAll(val);
-                            Console.WriteLine(n > 0
-                                ? $"  Se eliminaron {n} ocurrencia(s)."
-                                : "No se encontraron ocurrencias.");
-                            break;
-                        }
+                    {
+                        var val = ReadValue<T>(parser, "Valor a eliminar (todas las ocurrencias)");
+                        int n = list.RemoveAll(val);
+                        Console.WriteLine(n > 0 ? $"✔ Se eliminaron {n} ocurrencia(s)." : "No se encontraron ocurrencias.");
+                        break;
+                    }
 
-                    case "0": // Salir
+                    case "0":
                         Console.WriteLine("Saliendo... ¡Hasta luego!");
                         return;
 
-                    // (Extra opcional para demos) volver a ascendente
                     case "A":
-                    case "a":
-                        {
-                            list.SortAscending();
-                            Console.WriteLine("  La lista ahora está en ORDEN ASCENDENTE.");
-                            break;
-                        }
+                    case "a": // Volver a vista ascendente
+                    {
+                        list.SetAscendingView();
+                        Console.WriteLine("✔ Vista ASCENDENTE activada.");
+                        break;
+                    }
 
                     default:
                         Console.WriteLine("Opción inválida, intenta de nuevo.");
@@ -417,21 +348,20 @@ namespace ListaDobleGenericaApp
             }
         }
 
-        private static void PrintMenu(bool isAscending)
+        private static void PrintMenu(bool isDesc)
         {
             Console.WriteLine("──────────────────────────────────────────");
-            Console.WriteLine("1. Adicionar (inserción ordenada)");
+            Console.WriteLine("1. Adicionar (inserción SIEMPRE ascendente)");
             Console.WriteLine("2. Mostrar hacia adelante");
             Console.WriteLine("3. Mostrar hacia atrás");
-            Console.WriteLine("4. Ordenar DESCENDENTEMENTE");
+            Console.WriteLine("4. Ordenar DESCENDENTEMENTE (cambiar vista)");
             Console.WriteLine("5. Mostrar la(s) moda(s)");
             Console.WriteLine("6. Mostrar gráfico de ocurrencias");
             Console.WriteLine("7. Existe");
             Console.WriteLine("8. Eliminar una ocurrencia");
             Console.WriteLine("9. Eliminar todas las ocurrencias");
             Console.WriteLine("0. Salir");
-            Console.WriteLine($"Estado de orden actual: {(isAscending ? "ASCENDENTE" : "DESCENDENTE")}");
-            Console.WriteLine("(Atajo opcional) A: Ordenar ASCENDENTEMENTE");
+            Console.WriteLine($"Vista actual: {(isDesc ? "DESCENDENTE" : "ASCENDENTE")}  (Atajo: A → Vista Ascendente)");
         }
 
         private static T ReadValue<T>(Func<string?, (bool ok, T value)> parser, string prompt)
